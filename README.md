@@ -1,5 +1,11 @@
 # go-raft-consensus
 
+[![Go](https://img.shields.io/badge/Go-1.22%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
+[![Llicència](https://img.shields.io/badge/Llic%C3%A8ncia-MIT-yellow)](https://github.com/H4zz0/go-raft-consensus/blob/main/LICENSE)
+[![Estat](https://img.shields.io/badge/Estat-actiu-brightgreen)](https://github.com/H4zz0/go-raft-consensus)
+[![Arquitectura](https://img.shields.io/badge/Arquitectura-Raft-blue)](https://raft.github.io/)
+[![Versió](https://img.shields.io/badge/Versi%C3%B3-1.0.0-orange)](https://github.com/H4zz0/go-raft-consensus/releases)
+
 Implementació educativa en Go de la part d'**elecció de líder** de l'algorisme de consens Raft: tres estats (*follower*, *candidate*, *leader*), terminis d'elecció aleatoris i *heartbeats*. Els nodes s'executen com a goroutines i es comuniquen amb un transport en memòria basat en canals, de manera que tot el clúster es pot veure funcionar en un sol procés.
 
 > **Abast.** No hi ha replicació del registre (*log*), ni persistència, ni transport de xarxa real. És una implementació del pla de control de Raft per entendre'n l'elecció de líder, no un clúster utilitzable en producció.
@@ -39,7 +45,7 @@ Què cobreix:
 | Vots | Un vot per *term* i per node; majoria calculada com a `N/2 + 1` |
 | Descens de líder | Qualsevol missatge amb un *term* superior fa que el node torni a ser *follower* |
 | Transport desacoblat | El node només coneix la interfície `Transport`, de manera que es pot canviar el transport sense tocar la lògica |
-| Simulació local | `main.go` arrenca un clúster de 3 nodes durant 10 segons |
+| Simulació local | `cmd/raft-demo/main.go` arrenca un clúster de 3 nodes durant 10 segons |
 
 ## Requisits
 
@@ -54,10 +60,16 @@ No té dependències externes: només la biblioteca estàndard.
 ```
 go-raft-consensus/
 |
-+-- main.go          # Punt d'entrada: crea el clúster, el deixa córrer 10 s i l'atura
-+-- node.go          # Lògica de Raft: estats, vots, heartbeats i bucle principal
-+-- transport.go     # Interfície Transport i LocalTransport (canals en memòria)
-+-- types.go         # Tipus de missatge (Message, MsgType) i estats (State)
++-- cmd/
+|   +-- raft-demo/
+|       +-- main.go          # Punt d'entrada: crea el clúster, el deixa córrer 10 s i l'atura
+|
++-- internal/
+|   +-- raft/
+|       +-- node.go          # Lògica de Raft: estats, vots, heartbeats i bucle principal
+|       +-- transport.go     # Interfície Transport i LocalTransport (canals en memòria)
+|       +-- types.go         # Tipus de missatge (Message, MsgType) i estats (State)
+|
 +-- go.mod
 +-- LICENSE
 +-- README.md
@@ -65,10 +77,10 @@ go-raft-consensus/
 
 | Fitxer | Responsabilitat |
 |---|---|
-| `types.go` | Defineix `Message` (equivalent a un paquet RPC) i les constants `MsgRequestVote`, `MsgRequestVoteResp`, `MsgAppendEntries`, `MsgAppendEntriesResp` i els tres estats |
-| `transport.go` | Un canal amb buffer de 64 missatges per node; `Send` hi deixa el missatge i `Recv` el retorna |
-| `node.go` | Struct `Node`, gestors de `RequestVote` i `AppendEntries` i els bucles `runFollower`, `runCandidate` i `runLeader` |
-| `main.go` | Crea els nodes, els connecta al transport i controla el seu cicle de vida amb un `context` |
+| `internal/raft/types.go` | Defineix `Message` (equivalent a un paquet RPC) i les constants `MsgRequestVote`, `MsgRequestVoteResp`, `MsgAppendEntries`, `MsgAppendEntriesResp` i els tres estats |
+| `internal/raft/transport.go` | Un canal amb buffer de 64 missatges per node; `Send` hi deixa el missatge i `Recv` el retorna |
+| `internal/raft/node.go` | Struct `Node`, gestors de `RequestVote` i `AppendEntries` i els bucles `runFollower`, `runCandidate` i `runLeader` |
+| `cmd/raft-demo/main.go` | Crea els nodes, els connecta al transport i controla el seu cicle de vida amb un `context` |
 
 ## El protocol
 
@@ -96,7 +108,7 @@ Un cop elegit, `runLeader` envia un *heartbeat* immediat i després un cada 100 
 - **Una goroutine per node.** Cada `Node.Run` fa de servidor independent.
 - **L'estat no es comparteix.** Els camps `term` i `votedFor` només els toca la goroutine del seu node, de manera que no cal protegir-los amb un mutex. El `sync.Mutex` del codi (`printMu`) només serveix perquè els logs de diferents nodes no es barregin.
 - **Canals.** Els nodes es comuniquen només a través del transport. Cada estat espera en un `select` que combina el canal del node, el termini i `ctx.Done()`.
-- **Aturada ordenada.** `main.go` cancel·la un `context` compartit i espera tots els nodes amb un `sync.WaitGroup`.
+- **Aturada ordenada.** `cmd/raft-demo/main.go` cancel·la un `context` compartit i espera tots els nodes amb un `sync.WaitGroup`.
 
 ### Reinici del termini
 
@@ -111,21 +123,21 @@ type Transport interface {
 }
 ```
 
-`LocalTransport` guarda un `map[int]chan Message`. No simula pèrdues ni retards de paquets. Gràcies a la interfície, es podria substituir per HTTP o gRPC sense modificar `node.go`.
+`LocalTransport` guarda un `map[int]chan Message`. No simula pèrdues ni retards de paquets. Gràcies a la interfície, es podria substituir per HTTP o gRPC sense modificar `internal/raft/node.go`.
 
 ## Instal·lació i execució
 
 ```bash
 git clone https://github.com/H4zz0/go-raft-consensus.git
 cd go-raft-consensus
-go run .
+go run ./cmd/raft-demo
 ```
 
-Per compilar-lo a un executable: `go build -o raft-node`.
+Per compilar-lo a un executable: `go build -o raft-node ./cmd/raft-demo`.
 
 ### Sortida
 
-Una execució típica (s'ha comprovat amb `go run -race .`, sense avisos de condicions de carrera):
+Una execució típica (s'ha comprovat amb `go run -race ./cmd/raft-demo`, sense avisos de condicions de carrera):
 
 ```
 [n1 t=0] starting as Follower
@@ -144,11 +156,11 @@ La configuració està en constants del codi:
 
 | Paràmetre | On | Valor |
 |---|---|---|
-| Nombre de nodes | `main.go` (`numNodes`) | 3 |
-| Durada de la simulació | `main.go` (`time.Sleep`) | 10 s |
-| Termini d'elecció | `node.go` (`randomElectionTimeout`) | 300–600 ms |
-| Interval de *heartbeat* | `node.go` (`runLeader`) | 100 ms |
-| Mida del buffer per node | `transport.go` | 64 missatges |
+| Nombre de nodes | `cmd/raft-demo/main.go` (`numNodes`) | 3 |
+| Durada de la simulació | `cmd/raft-demo/main.go` (`time.Sleep`) | 10 s |
+| Termini d'elecció | `internal/raft/node.go` (`randomElectionTimeout`) | 300–600 ms |
+| Interval de *heartbeat* | `internal/raft/node.go` (`runLeader`) | 100 ms |
+| Mida del buffer per node | `internal/raft/transport.go` | 64 missatges |
 
 ## Limitacions conegudes
 
@@ -156,7 +168,6 @@ La configuració està en constants del codi:
 - **No hi ha persistència.** `term` i `votedFor` viuen només en memòria.
 - **Transport ideal.** No hi ha pèrdua, retard ni particions de xarxa. Si el buffer d'un node s'omplís, `Send` es bloquejaria.
 - **No hi ha tests unitaris.** La comprovació és manual, observant els logs.
-- `rand.Seed` està obsolet des de Go 1.20 (funciona, però ja no cal cridar-lo).
 
 ## Roadmap
 
