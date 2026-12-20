@@ -2,22 +2,20 @@ package main
 
 import (
 	"context"
-	"math/rand"
 	"sync"
 	"time"
+
+	"github.com/H4zz0/go-raft-consensus/internal/raft"
 )
 
 func main() {
-	// Seed random number generator
-	rand.Seed(time.Now().UnixNano())
-
 	const numNodes = 3
 
 	// Shared transport
-	tr := NewLocalTransport(numNodes)
+	tr := raft.NewLocalTransport(numNodes)
 
 	// Create nodes
-	nodes := make([]*Node, 0, numNodes)
+	nodes := make([]*raft.Node, 0, numNodes)
 	for id := 0; id < numNodes; id++ {
 		var peers []int
 		for j := 0; j < numNodes; j++ {
@@ -25,7 +23,7 @@ func main() {
 				peers = append(peers, j)
 			}
 		}
-		nodes = append(nodes, NewNode(id, peers, tr))
+		nodes = append(nodes, raft.NewNode(id, peers, tr))
 	}
 
 	// Context to stop all nodes

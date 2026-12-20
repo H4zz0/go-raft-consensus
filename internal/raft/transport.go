@@ -1,4 +1,4 @@
-package main
+package raft
 
 // ----------------------------
 // Local Transport (In-Memory)
